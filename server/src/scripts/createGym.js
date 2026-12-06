@@ -1,44 +1,52 @@
-
 require("dotenv").config();
 
-const mongoose = require("mongoose");
-const Gym = require("../models/Gym");
+const { prisma, disconnectPrisma } = require("../config/prisma");
+const generateObjectId = require("../utils/generateObjectId");
+const { ensureSaasSubscription } = require("../services/saasSubscriptionService");
 
 const createGym = async () => {
   try {
-    await mongoose.connect(process.env.MONGODB_URI);
-
     const gymData = {
       gymName: "BMW Gym",
       slug: "bmw-gym",
       email: "bmwgym@example.com",
       address: {
+        street: "",
         city: "Sasaram",
         state: "Bihar",
+        postalCode: "",
         country: "India",
       },
       timezone: "Asia/Kolkata",
       status: "active",
     };
 
-    const gym = await Gym.findOneAndUpdate(
-      { slug: gymData.slug },
-      { $setOnInsert: gymData },
-      { new: true, upsert: true, runValidators: true }
-    );
+    const gym = await prisma.gym.upsert({
+      where: { slug: gymData.slug },
+      update: {},
+      create: {
+        id: generateObjectId(),
+        ...gymData,
+      },
+      select: {
+        id: true,
+        gymName: true,
+        slug: true,
+        status: true,
+      },
+    });
+
+    await ensureSaasSubscription(gym.id);
 
     console.log("Gym tenant ready:");
-    console.log({
-      id: gym._id.toString(),
-      name: gym.gymName,
-      slug: gym.slug,
-      status: gym.status,
-    });
+    console.log(gym);
   } catch (error) {
-    console.error("Gym creation failed:", error.message);
+    console.error("Gym creation failed.", {
+      code: error.code || error.name || "GYM_CREATION_FAILED",
+    });
     process.exitCode = 1;
   } finally {
-    await mongoose.disconnect();
+    await disconnectPrisma();
   }
 };
 

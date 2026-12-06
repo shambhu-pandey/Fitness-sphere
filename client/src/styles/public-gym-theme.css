@@ -1,0 +1,38 @@
+.gym-site {
+  background: var(--site-secondary, #101214);
+  color: var(--site-foreground, #f7f5ef);
+}
+
+.gym-site-header {
+  background: var(--site-secondary, #111416);
+}
+
+.gym-site-card {
+  background: var(--site-surface, #191c1e);
+  color: var(--site-foreground, #f7f5ef);
+}
+
+.gym-site-template-editorial .gym-site-header {
+  border-bottom: 3px solid var(--site-primary);
+}
+.gym-site-template-editorial .gym-site-hero {
+  min-height: 560px;
+  background-image: linear-gradient(90deg, #080909e8, #08090955), var(--hero-image, linear-gradient(130deg, #28231a, #111416));
+}
+.gym-site-template-editorial .gym-site-hero h1 {
+  max-width: 780px;
+  font-family: Georgia, serif;
+  font-weight: 500;
+}
+.gym-site-template-performance .gym-site-header {
+  box-shadow: 0 4px 24px #0005;
+}
+.gym-site-template-performance .gym-site-cta,
+.gym-site-template-performance .gym-site-button {
+  border-radius: 999px;
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--site-primary), transparent 65%);
+}
+.gym-site-template-performance .gym-site-card {
+  border-top: 3px solid var(--site-primary);
+  border-radius: 8px;
+}

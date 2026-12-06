@@ -1,6 +1,8 @@
 
 const jwt = require("jsonwebtoken");
-const User = require("../models/User");
+const bcrypt = require("bcryptjs");
+const { prisma } = require("../config/prisma");
+const { hasGymAccess } = require("../utils/saasSubscriptionAccess");
 
 const cookieOptions = {
   httpOnly: true,
@@ -26,19 +28,33 @@ const login = async (req, res, next) => {
     }
 
     // Find user only inside the resolved gym
-    const user = await User.findOne({
-      gymId: req.gym._id,
-      email: email.trim().toLowerCase(),
-    }).select("+passwordHash");
+    const user = await prisma.user.findUnique({
+      where: {
+        gymId_email: {
+          gymId: req.gym.id,
+          email: email.trim().toLowerCase(),
+        },
+      },
+      select: {
+        id: true,
+        gymId: true,
+        name: true,
+        email: true,
+        passwordHash: true,
+        role: true,
+        permissions: true,
+        status: true,
+      },
+    });
 
-    if (!user || user.status !== "active") {
+    if (!user || user.status !== "active" || user.role === "GYM_MEMBER") {
       return res.status(401).json({
         success: false,
         message: "Invalid email or password.",
       });
     }
 
-    const passwordMatches = await user.comparePassword(password);
+    const passwordMatches = await bcrypt.compare(password, user.passwordHash);
 
     if (!passwordMatches) {
       return res.status(401).json({
@@ -47,17 +63,32 @@ const login = async (req, res, next) => {
       });
     }
 
+    if (!hasGymAccess(req.gym) && user.role !== "GYM_OWNER") {
+      return res.status(403).json({
+        success: false,
+        code: "SAAS_SUBSCRIPTION_REQUIRED",
+        message: "Your gym's software subscription is inactive. Contact the gym owner.",
+      });
+    }
+
     const token = jwt.sign(
       {
-        userId: user._id.toString(),
-        gymId: user.gymId.toString(),
+        userId: user.id,
+        gymId: user.gymId,
       },
       process.env.JWT_SECRET,
       { expiresIn: "1d" }
     );
 
-    user.lastLoginAt = new Date();
-    await user.save();
+    await prisma.user.update({
+      where: {
+        gymId_id: {
+          gymId: req.gym.id,
+          id: user.id,
+        },
+      },
+      data: { lastLoginAt: new Date() },
+    });
 
     res.cookie("accessToken", token, cookieOptions);
 
@@ -65,10 +96,11 @@ const login = async (req, res, next) => {
       success: true,
       message: "Login successful.",
       user: {
-        id: user._id,
+        id: user.id,
         name: user.name,
         email: user.email,
         role: user.role,
+        permissions: user.permissions || [],
         gymId: user.gymId,
       },
     });
@@ -90,10 +122,11 @@ const getMe = (req, res) => {
   return res.status(200).json({
     success: true,
     user: {
-      id: req.user._id,
+      id: req.user.id,
       name: req.user.name,
       email: req.user.email,
       role: req.user.role,
+      permissions: req.user.permissions || [],
       gymId: req.user.gymId,
     },
   });

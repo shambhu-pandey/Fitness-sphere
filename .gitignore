@@ -15,3 +15,11 @@ npm-debug.log*
 Thumbs.db
 
 .vscode/
+
+# Local backups and review artifacts
+/20261203085741_add_memberships_backup/
+/server/migration-backups/
+/BMW-GYM-Membership-Review.txt
+/BMW-GYM-Payment-Review.txt
+/RAZORPAY-REVIEW.txt
+/payment-milestone-3d-review.txt

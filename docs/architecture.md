@@ -186,6 +186,12 @@ Supports:
 - Suspension.
 - Reactivation.
 
+Gym owners manage the current plan, billing cycle, cancellation, and invoice
+history through `/api/v1/billing`. This billing access remains available when
+ordinary gym operations are suspended. SaaS invoices and payments are stored
+separately from member memberships and gym payment records. Demo plan prices
+are accepted only when Razorpay is configured with test credentials.
+
 ### Gym Membership Billing
 Gym members pay their gym for fitness memberships.
 

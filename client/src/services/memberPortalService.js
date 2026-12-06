@@ -1,0 +1,16 @@
+import api from './api'
+
+export const getMyProfile = () => api.get('/member-portal/me')
+export const listMyMemberships = () => api.get('/member-portal/memberships')
+export const listMemberPlans = () => api.get('/member-portal/plans')
+export const createMembershipRequest = (payload) => api.post('/member-portal/requests', payload)
+export const listMembershipRequests = () => api.get('/member-portal/requests')
+export const listMyAttendance = (params) => api.get('/member-portal/attendance', { params })
+export const listMemberAnnouncements = () => api.get('/member-portal/announcements')
+export const listMemberNotifications = (params) => api.get('/member-portal/notifications', { params })
+export const markMemberNotificationRead = (id) => api.patch(`/member-portal/notifications/${id}/read`)
+export const markAllMemberNotificationsRead = () => api.patch('/member-portal/notifications/read-all')
+export const updateMemberProfile = (payload) => api.patch('/member-portal/profile', payload)
+export const changeMemberPassword = (payload) => api.post('/member-portal/password', payload)
+export const uploadMemberPhoto = (formData) => api.post('/member-portal/profile-image', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
+export const deleteMemberPhoto = () => api.delete('/member-portal/profile-image')

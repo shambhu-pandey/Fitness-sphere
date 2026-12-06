@@ -1,0 +1,6 @@
+ALTER TABLE "Gym"
+  ADD COLUMN "websiteDraft" JSONB,
+  ADD COLUMN "websitePublishedAt" TIMESTAMPTZ(3);
+
+ALTER TABLE "MembershipPlan"
+  ADD COLUMN "isPublic" BOOLEAN NOT NULL DEFAULT TRUE;

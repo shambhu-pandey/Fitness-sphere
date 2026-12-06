@@ -1,0 +1,26 @@
+name: Production uptime check
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    if: ${{ vars.PRODUCTION_UPTIME_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check production readiness
+        env:
+          PRODUCTION_HEALTH_URL: ${{ secrets.PRODUCTION_HEALTH_URL }}
+        run: |
+          test -n "$PRODUCTION_HEALTH_URL"
+          node --input-type=module <<'NODE'
+          if (!process.env.PRODUCTION_HEALTH_URL.startsWith("https://")) throw new Error("Production health URL must use HTTPS.");
+          const response = await fetch(process.env.PRODUCTION_HEALTH_URL, { signal: AbortSignal.timeout(10000), headers: { accept: "application/json" } });
+          const body = await response.json();
+          if (!response.ok || body.status !== "ready" || body.database !== "connected") throw new Error("Production readiness check failed.");
+          NODE

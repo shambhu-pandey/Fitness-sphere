@@ -1,0 +1,132 @@
+name: Production verification and deployment
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy_production:
+        description: Deploy this verified commit after production approval
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fitness-sphere-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            client/package-lock.json
+            server/package-lock.json
+      - run: npm ci --prefix client
+      - run: npm ci --prefix server
+      - run: npm --prefix server run prisma:validate
+        env:
+          DATABASE_URL: postgresql://localhost:5432/fitnesssphere?sslmode=require
+          DIRECT_URL: postgresql://localhost:5432/fitnesssphere?sslmode=require
+      - run: npm --prefix server run prisma:generate
+        env:
+          DATABASE_URL: postgresql://localhost:5432/fitnesssphere?sslmode=require
+          DIRECT_URL: postgresql://localhost:5432/fitnesssphere?sslmode=require
+      - run: npm --prefix server test
+      - run: npm --prefix client run lint
+      - run: npm --prefix client run build
+      - run: git diff --check
+
+  deploy:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_production == true
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: fitness-sphere-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix server
+      - name: Ensure selected commit is on the Render service branch
+        env:
+          EXPECTED_BRANCH: ${{ vars.RENDER_SERVICE_BRANCH }}
+        run: |
+          test -n "$EXPECTED_BRANCH"
+          test "$GITHUB_REF_NAME" = "$EXPECTED_BRANCH"
+      - name: Apply reviewed forward migrations and confirm status
+        working-directory: server
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          test -n "$DIRECT_URL"
+          test -n "$DATABASE_URL"
+          npx prisma migrate deploy
+          npx prisma migrate status
+      - name: Deploy to Render
+        id: render
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          const required = ["RENDER_API_KEY", "RENDER_SERVICE_ID"];
+          if (required.some((key) => !process.env[key])) throw new Error("Render deployment configuration is incomplete.");
+          const response = await fetch(`https://api.render.com/v1/services/${encodeURIComponent(process.env.RENDER_SERVICE_ID)}/deploys`, {
+            method: "POST",
+            headers: { authorization: `Bearer ${process.env.RENDER_API_KEY}`, "content-type": "application/json", accept: "application/json" },
+            body: JSON.stringify({ commitId: process.env.GITHUB_SHA, clearCache: "do_not_clear" }),
+          });
+          if (!response.ok) throw new Error(`Render rejected deployment request (HTTP ${response.status}).`);
+          const deploy = await response.json();
+          if (!deploy.id) throw new Error("Render did not return a deployment ID.");
+          await import("node:fs/promises").then(({ appendFile }) => appendFile(process.env.GITHUB_OUTPUT, `deploy_id=${deploy.id}\n`));
+          NODE
+      - name: Wait for Render deployment and verify readiness
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+          DEPLOY_ID: ${{ steps.render.outputs.deploy_id }}
+          PRODUCTION_HEALTH_URL: ${{ secrets.PRODUCTION_HEALTH_URL }}
+          EXPECTED_COMMIT: ${{ github.sha }}
+        run: |
+          node --input-type=module <<'NODE'
+          const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+          const api = `https://api.render.com/v1/services/${encodeURIComponent(process.env.RENDER_SERVICE_ID)}/deploys/${encodeURIComponent(process.env.DEPLOY_ID)}`;
+          const deadline = Date.now() + 15 * 60 * 1000;
+          let live = false;
+          while (Date.now() < deadline) {
+            const response = await fetch(api, { headers: { authorization: `Bearer ${process.env.RENDER_API_KEY}`, accept: "application/json" } });
+            if (!response.ok) throw new Error(`Could not read Render deployment status (HTTP ${response.status}).`);
+            const deploy = await response.json();
+            if (["build_failed", "update_failed", "pre_deploy_failed", "canceled"].includes(deploy.status)) throw new Error(`Render deployment ended with status ${deploy.status}.`);
+            if (deploy.status === "live") { live = true; break; }
+            await sleep(10000);
+          }
+          if (!live) throw new Error("Render deployment did not become live before timeout.");
+          if (!process.env.PRODUCTION_HEALTH_URL) throw new Error("Production readiness URL is not configured.");
+          const healthDeadline = Date.now() + 5 * 60 * 1000;
+          while (Date.now() < healthDeadline) {
+            try {
+              const response = await fetch(process.env.PRODUCTION_HEALTH_URL, { signal: AbortSignal.timeout(10000), headers: { accept: "application/json" } });
+              const health = await response.json();
+              if (response.ok && health.status === "ready" && health.database === "connected" && health.build === process.env.EXPECTED_COMMIT) process.exit(0);
+            } catch {}
+            await sleep(10000);
+          }
+          throw new Error("Production readiness did not report the deployed commit and connected database.");
+          NODE

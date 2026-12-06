@@ -1,0 +1,59 @@
+services:
+  - type: web
+    name: fitness-sphere
+    runtime: node
+    plan: starter
+    rootDir: .
+    buildCommand: npm ci --prefix client && npm run build --prefix client && npm ci --prefix server && npm --prefix server run prisma:generate
+    startCommand: npm --prefix server run start
+    healthCheckPath: /api/v1/health/ready
+    autoDeployTrigger: "off"
+    numInstances: 1
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: DOMAIN_VERIFICATION_SECRET
+        sync: false
+      - key: BASE_DOMAIN
+        sync: false
+      - key: CLIENT_URLS
+        sync: false
+      - key: EDGE_ROUTER_TOKEN
+        sync: false
+      - key: RENDER_ORIGIN
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
+      - key: R2_ENDPOINT
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: CLOUDFLARE_ZONE_ID
+        sync: false
+      - key: CLOUDFLARE_SAAS_TARGET
+        sync: false
+      - key: EMAIL_PROVIDER
+        value: resend
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false

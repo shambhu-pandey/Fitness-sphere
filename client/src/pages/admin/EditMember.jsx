@@ -27,6 +27,8 @@ function EditMember() {
   const [form, setForm] = useState(emptyForm)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [profileImageUrl, setProfileImageUrl] = useState(null)
+  const [imageUploading, setImageUploading] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -54,6 +56,7 @@ function EditMember() {
           emergencyRelationship: member.emergencyContact?.relationship || '',
           notes: member.notes || '',
         })
+        setProfileImageUrl(member.profileImageUrl || null)
       } catch (err) {
         setError(err.response?.data?.message || 'Unable to load member.')
       } finally {
@@ -96,8 +99,10 @@ function EditMember() {
 
     try {
       setSaving(true)
-      await api.patch(`/members/${id}`, payload)
-      navigate(`/admin/members/${id}`)
+      const response = await api.patch(`/members/${id}`, payload)
+      navigate(`/admin/members/${id}`, {
+        state: { updatedMember: response.data.member },
+      })
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -105,6 +110,27 @@ function EditMember() {
       )
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleProfileImage = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+
+    setError('')
+    setImageUploading(true)
+    const body = new FormData()
+    body.append('file', file)
+    try {
+      const response = await api.post(`/members/${id}/profile-image`, body, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      setProfileImageUrl(response.data.imageUrl)
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to upload member photo.')
+    } finally {
+      setImageUploading(false)
     }
   }
 
@@ -199,6 +225,24 @@ function EditMember() {
                 <option value="prefer_not_to_say">Prefer not to say</option>
               </select>
             </div>
+          </div>
+          <div className="add-member-field mt-3">
+            <label htmlFor="profileImage">Profile Photo</label>
+            {profileImageUrl && (
+              <img
+                src={profileImageUrl}
+                alt="Member profile"
+                style={{ width: 88, height: 88, objectFit: 'cover', borderRadius: '50%', display: 'block', marginBottom: 10 }}
+              />
+            )}
+            <input
+              id="profileImage"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={handleProfileImage}
+              disabled={imageUploading}
+            />
+            <small>JPEG, PNG, or WebP up to 5 MB. {imageUploading ? 'Uploading...' : ''}</small>
           </div>
         </div>
 

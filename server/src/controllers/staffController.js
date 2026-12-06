@@ -1,5 +1,7 @@
 
-const User = require("../models/User");
+const bcrypt = require("bcryptjs");
+const { prisma } = require("../config/prisma");
+const generateObjectId = require("../utils/generateObjectId");
 const PERMISSIONS = require("../config/permissions");
 
 const ALLOWED_PERMISSIONS = Object.values(PERMISSIONS);
@@ -43,9 +45,16 @@ const createStaff = async (req, res, next) => {
 
     const normalizedEmail = email.trim().toLowerCase();
 
-    const existingUser = await User.findOne({
-      gymId: req.gym._id,
-      email: normalizedEmail,
+    const existingUser = await prisma.user.findUnique({
+      where: {
+        gymId_email: {
+          gymId: req.gym.id,
+          email: normalizedEmail,
+        },
+      },
+      select: {
+        id: true,
+      },
     });
 
     if (existingUser) {
@@ -55,23 +64,33 @@ const createStaff = async (req, res, next) => {
       });
     }
 
-    const passwordHash = await User.hashPassword(password);
+    const passwordHash = await bcrypt.hash(password, 12);
 
-    const staff = await User.create({
-      gymId: req.gym._id,
-      name: name.trim(),
-      email: normalizedEmail,
-      passwordHash,
-      role: "GYM_STAFF",
-      permissions,
-      status: "active",
+    const staff = await prisma.user.create({
+      data: {
+        id: generateObjectId(),
+        gymId: req.gym.id,
+        name: name.trim(),
+        email: normalizedEmail,
+        passwordHash,
+        role: "GYM_STAFF",
+        permissions,
+        status: "active",
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        permissions: true,
+      },
     });
 
     res.status(201).json({
       success: true,
       message: "Staff account created successfully.",
       staff: {
-        id: staff._id,
+        id: staff.id,
         name: staff.name,
         email: staff.email,
         role: staff.role,
@@ -79,16 +98,33 @@ const createStaff = async (req, res, next) => {
       },
     });
   } catch (error) {
-    next(error);
+    if (error.code === "P2002") {
+      return res.status(409).json({
+        success: false,
+        message: "This email is already registered in your gym.",
+      });
+    }
+    return next(error);
   }
 };
 
 const getStaff = async (req, res, next) => {
   try {
-    const staff = await User.find({
-      gymId: req.gym._id,
-      role: "GYM_STAFF",
-    }).select("name email permissions status createdAt");
+    const records = await prisma.user.findMany({
+      where: {
+        gymId: req.gym.id,
+        role: "GYM_STAFF",
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        permissions: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+    const staff = records.map((record) => ({ ...record, _id: record.id }));
 
     res.status(200).json({
       success: true,

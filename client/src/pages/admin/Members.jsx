@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Search, Plus, Users, UserCheck, UserX,
@@ -9,12 +9,22 @@ import api from '../../services/api'
 function Members() {
   const [members, setMembers] = useState([])
   const [search, setSearch] = useState('')
+  const [appliedSearch, setAppliedSearch] = useState('')
   const [status, setStatus] = useState('all')
   const [page, setPage] = useState(1)
   const [pages, setPages] = useState(1)
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const searchTimer = useRef(null)
+
+  useEffect(() => {
+    return () => {
+      if (searchTimer.current) window.clearTimeout(searchTimer.current)
+    }
+  }, [])
+
+  const searchPending = search.trim() !== appliedSearch
 
   const loadMembers = useCallback(async () => {
     setLoading(true)
@@ -26,7 +36,7 @@ function Members() {
         limit: '10',
       })
 
-      if (search.trim()) params.set('search', search.trim())
+      if (appliedSearch) params.set('search', appliedSearch)
       if (status !== 'all') params.set('status', status)
 
       const response = await api.get(`/members?${params.toString()}`)
@@ -40,11 +50,11 @@ function Members() {
     } finally {
       setLoading(false)
     }
-  }, [page, search, status])
+  }, [page, appliedSearch, status])
 
   useEffect(() => {
-    loadMembers()
-  }, [loadMembers])
+    if (!searchPending) loadMembers()
+  }, [loadMembers, searchPending])
 
   const activeCount = members.filter(member => member.status === 'active').length
   const inactiveCount = members.filter(member => member.status !== 'active').length
@@ -90,7 +100,7 @@ function Members() {
             <h3>All Members</h3>
             <p>Search and manage registered members</p>
           </div>
-          <button className="members-refresh" onClick={loadMembers} disabled={loading}>
+          <button className="members-refresh" onClick={loadMembers} disabled={loading || searchPending}>
             <RefreshCw size={15} /> Refresh
           </button>
         </div>
@@ -103,8 +113,14 @@ function Members() {
               placeholder="Search name, email or phone..."
               value={search}
               onChange={event => {
-                setSearch(event.target.value)
+                const value = event.target.value
+                setSearch(value)
                 setPage(1)
+                if (searchTimer.current) window.clearTimeout(searchTimer.current)
+                searchTimer.current = window.setTimeout(() => {
+                  setAppliedSearch(value.trim())
+                  searchTimer.current = null
+                }, 300)
               }}
             />
           </div>
@@ -189,9 +205,9 @@ function Members() {
         <div className="members-pagination">
           <span>Showing {members.length} of {total} members</span>
           <div>
-            <button disabled={page <= 1 || loading} onClick={() => setPage(p => p - 1)}>Previous</button>
+            <button disabled={page <= 1 || loading || searchPending} onClick={() => setPage(p => p - 1)}>Previous</button>
             <strong>{page} / {pages}</strong>
-            <button disabled={page >= pages || loading} onClick={() => setPage(p => p + 1)}>Next</button>
+            <button disabled={page >= pages || loading || searchPending} onClick={() => setPage(p => p + 1)}>Next</button>
           </div>
         </div>
       </section>

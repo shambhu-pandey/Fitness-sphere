@@ -1,0 +1,9 @@
+import { useEffect, useState } from 'react'
+import { Megaphone } from 'lucide-react'
+import { listMemberAnnouncements } from '../../services/memberPortalService'
+const date = (value) => value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'long' }).format(new Date(value)) : '—'
+export default function Announcements() {
+  const [items, setItems] = useState([]); const [loading, setLoading] = useState(true); const [error, setError] = useState('')
+  useEffect(() => { listMemberAnnouncements().then(({ data }) => setItems(data.announcements || [])).catch((e) => setError(e.response?.data?.message || 'Announcements are unavailable.')).finally(() => setLoading(false)) }, [])
+  return <div className="member-page"><header className="member-page-heading"><div><p className="member-eyebrow">FROM YOUR GYM</p><h1>Announcements</h1><p>News and updates published by your gym team.</p></div></header>{error && <div className="member-alert" role="alert">{error}</div>}<section className="member-announcement-list">{loading ? <div className="member-panel"><p className="member-empty">Loading announcements…</p></div> : error ? <div className="member-panel"><p className="member-empty">Announcements are unavailable right now.</p></div> : !items.length ? <div className="member-panel member-empty-state"><Megaphone size={23}/><strong>No announcements yet</strong><p>Updates from your gym will appear here.</p></div> : items.map((item) => <article className="member-announcement-card" key={item.id}><div className="member-announcement-meta"><span><Megaphone size={15}/> GYM UPDATE</span><time>{date(item.publishedAt)}</time></div><h2>{item.title}</h2><p className="member-announcement-byline">Posted by {item.author?.name || 'Gym team'}</p><div className="member-announcement-body">{item.body}</div></article>)}</section></div>
+}

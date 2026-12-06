@@ -20,6 +20,10 @@ export function AuthProvider({ children }) {
   }
 
   useEffect(() => {
+    if (window.location.pathname.startsWith('/platform-admin') || window.location.pathname.startsWith('/member')) {
+      setLoading(false)
+      return undefined
+    }
     refreshUser().finally(() => setLoading(false))
   }, [])
 

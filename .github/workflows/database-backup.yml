@@ -1,0 +1,54 @@
+name: Encrypted Supabase backup
+
+on:
+  schedule:
+    - cron: "35 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fitness-sphere-database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: ${{ vars.DATABASE_BACKUP_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Install encryption and S3-compatible clients
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes age awscli
+      - name: Dump, encrypt and upload the database
+        env:
+          SUPABASE_BACKUP_DATABASE_URL: ${{ secrets.SUPABASE_BACKUP_DATABASE_URL }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          R2_ENDPOINT: ${{ vars.R2_BACKUP_ENDPOINT }}
+          R2_BACKUP_BUCKET: ${{ vars.R2_BACKUP_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_BACKUP_DATABASE_URL"
+          test -n "$BACKUP_AGE_RECIPIENT"
+          test -n "$R2_ENDPOINT"
+          test -n "$R2_BACKUP_BUCKET"
+          test -n "$AWS_ACCESS_KEY_ID"
+          test -n "$AWS_SECRET_ACCESS_KEY"
+          case "$R2_ENDPOINT" in https://*.r2.cloudflarestorage.com) ;; *) echo "Backup endpoint must use Cloudflare R2 over HTTPS." >&2; exit 1 ;; esac
+          umask 077
+          dump="$RUNNER_TEMP/fitness-sphere.dump"
+          encrypted="$RUNNER_TEMP/fitness-sphere.dump.age"
+          docker run --rm -e SUPABASE_BACKUP_DATABASE_URL postgres:16 \
+            sh -ec 'pg_dump "$SUPABASE_BACKUP_DATABASE_URL" --format=custom --no-owner --no-privileges' > "$dump"
+          test -s "$dump"
+          docker run --rm --volume "$RUNNER_TEMP:/backup:ro" postgres:16 pg_restore --list /backup/fitness-sphere.dump > /dev/null
+          age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$encrypted" "$dump"
+          stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+          aws s3 cp "$encrypted" "s3://$R2_BACKUP_BUCKET/database/fitness-sphere-$stamp.dump.age" \
+            --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          rm -f "$dump" "$encrypted"

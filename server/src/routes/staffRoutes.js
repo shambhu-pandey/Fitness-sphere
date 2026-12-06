@@ -2,17 +2,16 @@
 const express = require("express");
 
 const { createStaff, getStaff } = require("../controllers/staffController");
-const { protect, authorizeRoles } = require("../middleware/authMiddleware");
+const { resolveTenantAndProtect, authorizeRoles } = require("../middleware/authMiddleware");
 
 const {
-  resolveTenant,
   requireActiveGym,
   verifyUserTenant,
 } = require("../middleware/tenantMiddleware");
 
 const router = express.Router();
 
-router.use(resolveTenant, requireActiveGym, protect, verifyUserTenant);
+router.use(resolveTenantAndProtect, requireActiveGym, verifyUserTenant);
 router.use(authorizeRoles("GYM_OWNER"));
 
 router.post("/", createStaff);

@@ -1,0 +1,13 @@
+import { useEffect, useState } from 'react'
+import { Bell, Check, CheckCheck } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { listMemberNotifications, markAllMemberNotificationsRead, markMemberNotificationRead } from '../../services/memberPortalService'
+const date = (value) => value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—'
+export default function Notifications() {
+  const [items, setItems] = useState([]); const [unread, setUnread] = useState(0); const [loading, setLoading] = useState(true); const [error, setError] = useState('')
+  const load = () => listMemberNotifications({ limit: 50 }).then(({ data }) => { setItems(data.notifications || []); setUnread(data.unreadCount || 0); setError('') }).catch((e) => setError(e.response?.data?.message || 'Notifications are unavailable.')).finally(() => setLoading(false))
+  useEffect(() => { load() }, [])
+  const markAll = async () => { await markAllMemberNotificationsRead(); await load() }
+  const markOne = async (item) => { if (!item.readAt) { await markMemberNotificationRead(item.id); await load() } }
+  return <div className="member-page"><header className="member-page-heading"><div><p className="member-eyebrow">ACCOUNT UPDATES</p><h1>Notifications</h1><p>Messages and account updates from your gym.</p></div>{unread > 0 && <button className="member-button member-button-quiet" onClick={markAll}><CheckCheck size={15}/> Mark all read</button>}</header>{error && <div className="member-alert" role="alert">{error}</div>}<section className="member-panel"><div className="member-panel-heading"><div><p className="member-eyebrow">INBOX</p><h2>{unread ? `${unread} unread` : 'All caught up'}</h2></div></div>{loading ? <p className="member-empty">Loading notifications…</p> : error ? <p className="member-empty">Notifications could not be loaded.</p> : !items.length ? <div className="member-empty-state"><Bell size={22}/><strong>No notifications</strong><p>There are no account updates to show.</p></div> : <div className="member-record-list">{items.map((item) => <article className={`member-notification-row${item.readAt ? '' : ' unread'}`} key={item.id}><span className="member-record-icon"><Bell size={17}/></span><div className="member-record-main"><strong>{item.title}</strong><span>{item.preview}</span><small>{date(item.createdAt)}</small></div><div className="member-notification-actions">{item.href && <Link to={item.href} onClick={() => markOne(item)}>Open</Link>}{!item.readAt && <button className="member-icon-button" aria-label="Mark as read" onClick={() => markOne(item)}><Check size={15}/></button>}</div></article>)}</div>}</section></div>
+}

@@ -1,0 +1,2 @@
+ALTER TABLE "Member"
+ADD COLUMN "profileImageKey" TEXT NOT NULL DEFAULT '';

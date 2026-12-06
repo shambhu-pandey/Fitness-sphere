@@ -1,9 +1,8 @@
-
 require("dotenv").config();
 
-const mongoose = require("mongoose");
-const Gym = require("../models/Gym");
-const User = require("../models/User");
+const { prisma, disconnectPrisma } = require("../config/prisma");
+const generateObjectId = require("../utils/generateObjectId");
+const bcrypt = require("bcryptjs");
 const readline = require("readline");
 
 const rl = readline.createInterface({
@@ -26,49 +25,60 @@ const createOwner = async () => {
       );
     }
 
-    await mongoose.connect(process.env.MONGODB_URI);
-
-    const gym = await Gym.findOne({ slug: "bmw-gym" });
+    const gym = await prisma.gym.findUnique({
+      where: { slug: "bmw-gym" },
+      select: { id: true },
+    });
 
     if (!gym) {
       throw new Error("BMW Gym tenant not found.");
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-
-    const existingUser = await User.findOne({
-      gymId: gym._id,
-      email: normalizedEmail,
+    const existingUser = await prisma.user.findUnique({
+      where: {
+        gymId_email: {
+          gymId: gym.id,
+          email: normalizedEmail,
+        },
+      },
+      select: { id: true },
     });
 
     if (existingUser) {
       throw new Error("A user with this email already exists in BMW Gym.");
     }
 
-    const passwordHash = await User.hashPassword(password);
-
-    const owner = await User.create({
-      gymId: gym._id,
-      name: name.trim(),
-      email: normalizedEmail,
-      passwordHash,
-      role: "GYM_OWNER",
-      status: "active",
+    const passwordHash = await bcrypt.hash(password, 12);
+    const owner = await prisma.user.create({
+      data: {
+        id: generateObjectId(),
+        gymId: gym.id,
+        name: name.trim(),
+        email: normalizedEmail,
+        passwordHash,
+        role: "GYM_OWNER",
+        permissions: [],
+        status: "active",
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+      },
     });
 
     console.log("\nBMW Gym owner created successfully!");
-    console.log({
-      id: owner._id.toString(),
-      name: owner.name,
-      email: owner.email,
-      role: owner.role,
-    });
+    console.log(owner);
   } catch (error) {
-    console.error("\nOwner creation failed:", error.message);
+    console.error("\nOwner creation failed.", {
+      code: error.code || error.name || "OWNER_CREATION_FAILED",
+    });
     process.exitCode = 1;
   } finally {
     rl.close();
-    await mongoose.disconnect();
+    await disconnectPrisma();
   }
 };
 

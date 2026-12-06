@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 
@@ -10,6 +10,7 @@ function Login() {
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  useEffect(() => { document.title = 'Gym Owner Portal | Fitness Sphere' }, [])
 
   if (!loading && user) {
     return <Navigate to="/admin" replace />
@@ -41,16 +42,16 @@ function Login() {
     <div className="login-page">
       <div className="login-card">
         <div className="login-brand">
-          <div className="login-brand-mark">B</div>
+          <div className="login-brand-mark" aria-hidden="true">FS</div>
           <div>
-            <h1>BMW<span>GYM</span></h1>
-            <p>MANAGEMENT SYSTEM</p>
+            <h1>Fitness<span>Sphere</span></h1>
+            <p>GYM OWNER PORTAL</p>
           </div>
         </div>
 
         <div className="login-heading">
           <p className="dashboard-eyebrow">WELCOME BACK</p>
-          <h2>Admin Login</h2>
+          <h2>Gym Owner Portal</h2>
           <p>Sign in to manage your gym operations.</p>
         </div>
 
@@ -84,13 +85,16 @@ function Login() {
             </button>
           </div>
 
+          <p className="login-recovery-link"><a href={`/forgot-password${new URLSearchParams(window.location.search).get('tenant') ? `?tenant=${encodeURIComponent(new URLSearchParams(window.location.search).get('tenant'))}` : ''}`}>Forgot Password?</a></p>
+
           <button className="login-submit" type="submit" disabled={submitting || loading}>
             {submitting ? 'Signing in...' : 'Sign In ?'}
           </button>
         </form>
 
         <div className="login-footer">
-          Secure access to BMW-GYM Management Portal
+          Secure access to the Fitness Sphere Gym Owner Portal<br />
+          One Platform. Every Gym.
         </div>
       </div>
     </div>

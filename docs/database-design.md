@@ -1,8 +1,8 @@
 # Database Design – Gym Management SaaS
 
 **Version:** 1.0  
-**Database:** MongoDB Atlas  
-**ODM:** Mongoose  
+**Database:** PostgreSQL
+**ORM:** Prisma
 **Architecture:** Multi-Tenant Shared Database
 
 ---
@@ -10,6 +10,10 @@
 ## 1. Database Overview
 
 Database name: gym_management
+
+The SaaS billing runtime uses the Prisma models below. Amount fields are
+`Decimal(10,2)` currency values; convert to paise only when creating or
+verifying Razorpay orders.
 
 The platform uses one shared MongoDB database.
 
@@ -51,38 +55,42 @@ Fields:
 - createdAt
 - updatedAt
 
-### 2.3 platformPlans
+### 2.3 saas_plans
 
 Stores SaaS pricing plans.
 
 Fields:
-- name
 - code
+- name
 - description
-- monthlyPricePaise
-- yearlyPricePaise
+- monthlyPrice
+- yearlyPrice
 - currency
-- limits
+- memberLimit
+- staffLimit
 - features
+- isDemo
 - isActive
+- sortOrder
 - createdAt
 - updatedAt
 
-### 2.4 platformSubscriptions
+### 2.4 saas_subscriptions
 
 Stores SaaS subscriptions belonging to gym owners.
 
 Fields:
+- id
 - gymId
 - planId
 - billingCycle
 - status
-- trialStartDate
-- trialEndDate
+- trialStartAt
+- trialEndAt
 - currentPeriodStart
 - currentPeriodEnd
-- nextBillingDate
-- gracePeriodEnd
+- nextBillingAt
+- gracePeriodEndAt
 - cancelledAt
 - createdAt
 - updatedAt
@@ -94,37 +102,47 @@ Statuses:
 - suspended
 - cancelled
 
-### 2.5 platformInvoices
+One subscription exists per gym. Monthly and yearly subscriptions start with a
+seven-day trial; expired subscriptions receive a seven-day grace period before
+suspension.
+
+### 2.5 platform_invoices
 
 Stores invoices issued by the platform to gym owners.
 
 Fields:
+- id
 - gymId
 - subscriptionId
+- planId
 - invoiceNumber
-- amountPaise
+- amount
 - currency
 - billingCycle
 - status
 - dueDate
 - paidAt
+- idempotencyKey
 - createdAt
+- updatedAt
 
-### 2.6 platformPayments
+### 2.6 platform_payments
 
 Stores money received from gym owners.
 
 Fields:
+- id
 - gymId
 - invoiceId
-- amountPaise
+- amount
 - currency
-- paymentGateway
-- gatewayOrderId
-- gatewayPaymentId
+- provider
+- razorpayOrderId
+- razorpayPaymentId
 - status
 - paidAt
 - createdAt
+- updatedAt
 
 ### 2.7 domains
 
@@ -280,21 +298,27 @@ Offline payments must be distinguished from gateway-verified payments.
 
 ### 3.6 attendance
 
-Stores member attendance.
+Stores one attendance record per member and gym-local calendar day.
 
 Fields:
+- id
 - gymId
 - memberId
 - attendanceDate
-- checkIn
-- checkOut
+- checkInAt
+- checkOutAt (optional)
+- status (`present` or `late`)
+- notes
 - markedBy
-- method
+- method (`manual` or `qr`)
 - createdAt
+- updatedAt
 
-Attendance methods:
-- manual
-- qr
+`attendanceDate` is stored as a PostgreSQL `DATE` derived using the gym's
+configured timezone (default `Asia/Kolkata`); check-in and check-out timestamps
+are stored as timezone-aware instants. A database unique constraint on
+`gymId + memberId + attendanceDate` prevents duplicate check-ins. Member and
+marker references include `gymId` to enforce tenant-safe relationships.
 
 ### 3.7 trainers
 
@@ -315,15 +339,20 @@ Fields:
 Stores potential gym customers.
 
 Fields:
+- id
 - gymId
 - name
 - phone
-- email
+- email (optional)
 - message
 - source
-- status
-- assignedTo
+- status (`new`, `contacted`, `converted`, or `lost`)
+- assignedTo (optional, an owner or staff user in the same gym)
 - createdAt
+- updatedAt
+
+Enquiry and assignee references are scoped to the owning gym. Indexes support
+gym-local status/date filtering, chronological listing, and phone searches.
 
 ### 3.9 notifications
 
@@ -361,6 +390,7 @@ Fields:
 - One gym can have multiple users.
 - One gym can have multiple membership plans.
 - One member can have multiple historical memberships.
+- One member can have at most one attendance record per gym-local date.
 - One membership can have multiple payment records where partial payments are supported.
 - One gym can have multiple trainers.
 - One gym can have multiple website domains, but only one primary public domain.
@@ -395,7 +425,10 @@ payments:
 - gymId + memberId + createdAt
 
 attendance:
-- gymId + memberId + attendanceDate
+- Unique gymId + memberId + attendanceDate
+- gymId + attendanceDate + status
+- gymId + status + attendanceDate
+- gymId + checkInAt
 
 platformSubscriptions:
 - Unique gymId for one current subscription
@@ -409,13 +442,9 @@ All indexes must be reviewed against actual application queries and uniqueness r
 
 ## 6. Financial Data Rules
 
-All monetary amounts are stored as integer paise.
-
-Example:
-
-₹999 = 99900 paise.
-
-Currency is stored explicitly.
+SaaS invoice and payment amounts are stored as decimal currency values with
+two fractional digits. Currency is stored explicitly. Razorpay order amounts
+are sent in paise (for example, ₹999 is sent as `99900`).
 
 Gym membership payments and SaaS payments must use independent collections and reporting logic.
 

@@ -1,0 +1,4 @@
+name = "fitness-sphere-edge-router"
+main = "worker.js"
+compatibility_date = "2026-12-07"
+workers_dev = false

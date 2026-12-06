@@ -13,11 +13,18 @@ const PERMISSIONS = {
   PLANS_VIEW: "plans:view",
   PLANS_MANAGE: "plans:manage",
 
+  MEMBERSHIPS_VIEW: "memberships:view",
+  MEMBERSHIPS_MANAGE: "memberships:manage",
+
   ATTENDANCE_VIEW: "attendance:view",
   ATTENDANCE_MARK: "attendance:mark",
 
+  ENQUIRIES_VIEW: "enquiries:view",
+  ENQUIRIES_MANAGE: "enquiries:manage",
+
   PAYMENTS_VIEW: "payments:view",
   PAYMENTS_CREATE: "payments:create",
+  PAYMENTS_APPROVE: "payments:approve",
   PAYMENTS_REFUND: "payments:refund",
 
   REPORTS_VIEW: "reports:view",

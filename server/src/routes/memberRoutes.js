@@ -10,6 +10,9 @@ const {
 } = require("../controllers/memberController");
 
 const { protect } = require("../middleware/authMiddleware");
+const { authenticateMemberList } = require("../middleware/memberListMiddleware");
+const { deleteMemberImage, getMemberImageUrl, uploadMemberImage } = require("../controllers/memberImageController");
+const { upload } = require("../middleware/fileUploadMiddleware");
 
 const {
   resolveTenant,
@@ -24,11 +27,13 @@ const PERMISSIONS = require("../config/permissions");
 const router = express.Router();
 
 // Tenant and authentication protection
-router.use(resolveTenant, requireActiveGym, protect, verifyUserTenant);
+router.use(resolveTenant, requireActiveGym);
 
 // Create member
 router.post(
   "/",
+  protect,
+  verifyUserTenant,
   requirePermission(PERMISSIONS.MEMBERS_CREATE),
   createMember
 );
@@ -36,8 +41,31 @@ router.post(
 // Get all members
 router.get(
   "/",
+  authenticateMemberList,
+  verifyUserTenant,
   requirePermission(PERMISSIONS.MEMBERS_VIEW),
   getMembers
+);
+
+// The list handler above authenticates as part of its single read query.
+// Other member operations retain the regular active-user database check.
+router.use(protect, verifyUserTenant);
+
+router.get(
+  "/:id/profile-image",
+  requirePermission(PERMISSIONS.MEMBERS_VIEW),
+  getMemberImageUrl
+);
+router.post(
+  "/:id/profile-image",
+  requirePermission(PERMISSIONS.MEMBERS_UPDATE),
+  upload.single("file"),
+  uploadMemberImage
+);
+router.delete(
+  "/:id/profile-image",
+  requirePermission(PERMISSIONS.MEMBERS_UPDATE),
+  deleteMemberImage
 );
 
 // Get member by ID

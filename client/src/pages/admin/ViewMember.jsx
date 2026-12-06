@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Pencil, UserRound, Phone, Mail, MapPin, CalendarDays, ShieldCheck } from 'lucide-react'
 import api from '../../services/api'
 
@@ -14,11 +14,25 @@ function Detail({ label, value }) {
 
 function ViewMember() {
   const { id } = useParams()
-  const [member, setMember] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [updatedMember] = useState(() => {
+    const candidate = location.state?.updatedMember
+    return candidate && (candidate._id === id || candidate.id === id)
+      ? candidate
+      : null
+  })
+  const hasUpdatedMember = updatedMember?._id === id || updatedMember?.id === id
+  const [member, setMember] = useState(updatedMember)
+  const [loading, setLoading] = useState(!hasUpdatedMember)
   const [error, setError] = useState('')
 
   useEffect(() => {
+    if (hasUpdatedMember) {
+      navigate(location.pathname, { replace: true, state: null })
+      return
+    }
+
     const loadMember = async () => {
       try {
         setLoading(true)
@@ -32,7 +46,7 @@ function ViewMember() {
     }
 
     loadMember()
-  }, [id])
+  }, [hasUpdatedMember, id, location.pathname, navigate])
 
   if (loading) return <div className="member-profile-loading">Loading member profile...</div>
 
@@ -83,7 +97,11 @@ function ViewMember() {
       </div>
 
       <section className="member-profile-hero">
-        <div className="member-profile-avatar">{initials}</div>
+        <div className="member-profile-avatar">
+          {member.profileImageUrl
+            ? <img src={member.profileImageUrl} alt={`${name} profile`} />
+            : initials}
+        </div>
         <div className="member-profile-identity">
           <h2>{name}</h2>
           <p>{member.memberCode || 'Member ID unavailable'}</p>
