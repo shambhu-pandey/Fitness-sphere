@@ -1,10 +1,11 @@
+
 services:
   - type: web
     name: fitness-sphere
     runtime: node
     plan: free
     rootDir: .
-    buildCommand: npm ci --prefix client && npm run build --prefix client && npm ci --prefix server && npm --prefix server run prisma:generate
+    buildCommand: npm ci --include=dev --prefix client && npm run build --prefix client && npm ci --include=dev --prefix server && npm --prefix server run prisma:generate
     startCommand: npm --prefix server run start
     healthCheckPath: /api/v1/health/ready
     autoDeployTrigger: "off"
