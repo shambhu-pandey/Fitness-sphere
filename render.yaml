@@ -9,7 +9,6 @@ services:
     healthCheckPath: /api/v1/health/ready
     autoDeployTrigger: "off"
     numInstances: 1
-    maxShutdownDelaySeconds: 30
     envVars:
       - key: NODE_ENV
         value: production
